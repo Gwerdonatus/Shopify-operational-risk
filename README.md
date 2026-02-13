@@ -1,108 +1,220 @@
-# Payout Health — Full MVP (Phase 1 + Phase 2 + minimal sync + metrics)
+#  Shopify Operational Risk🧠
 
-This is a single repo you can keep using without regenerating zips.
+### Operational risk detection research for commerce platforms (Shopify case study)
 
-## What works in this MVP
-✅ Landing + waitlist (Next.js)  
-✅ Shopify OAuth install + callback (Django)  
-✅ Embedded app (Next.js + Polaris + App Bridge)  
-✅ Session token auth to Django endpoints  
-✅ One-click sync (orders + refunds last 60 days)  
-✅ Metrics (refund velocity, tracking coverage, country concentration)  
+> This project is a backend-focused engineering investigation into whether payout holds / operational freezes in commerce platforms can be detected early using observable store behavior — **without insider platform data**.
 
-> Notes: This does NOT yet do real payout prediction or disputes (Phase 3+). It's the fastest “working MVP”.
+Instead of building another analytics dashboard, this explores a harder question:
+
+**Can we infer platform risk decisions from merchant operational patterns?**
 
 ---
 
-## Step-by-step setup (Windows, free)
+## Why this exists
 
-### A) Install prerequisites
-1) Python 3.10+  
-2) Node.js 18+  
-3) Cloudflared (Cloudflare Tunnel)
+Merchants don’t lose businesses from lack of analytics.
+They lose businesses from **sudden operational interventions**:
 
-### B) Backend setup
-```bat
+* payouts frozen
+* payment processors reviewing accounts
+* sudden risk flags
+* fulfillment trust degradation
+
+These events are catastrophic because they are:
+
+* rare
+* opaque
+* and occur after damage already exists
+
+The hypothesis:
+
+> Platforms react to operational instability signals before taking action.
+> If those signals are observable, merchants can stabilize before intervention.
+
+This repository documents the engineering work done to test that hypothesis.
+
+---
+
+## Engineering Goals
+
+This project was intentionally built to answer questions — not just ship UI.
+
+1. Can we ingest real merchant data safely?
+2. Can we normalize store behavior into measurable signals?
+3. Can we compute stability heuristics deterministically?
+4. Can we evaluate patterns across stores?
+
+This is closer to building a **risk instrumentation layer** than a SaaS dashboard.
+
+---
+
+## System Architecture
+
+### Backend (Django)
+
+Responsible for correctness and data integrity.
+
+* OAuth installation flow
+* Shop authentication via signed session tokens
+* Data ingestion from platform APIs
+* Normalization into structured metrics
+* Snapshot-based computation engine
+
+### Frontend (Next.js)
+
+Used only as a thin inspection interface.
+
+* Embedded context testing
+* Manual sync trigger
+* Metric visualization
+* Developer debugging surface
+
+The UI exists to observe the system — not drive product value.
+
+---
+
+## Key Design Decisions
+
+### 1) Deterministic sync instead of background workers
+
+We intentionally started synchronous.
+
+Reason:
+Before scaling ingestion, we must verify data correctness.
+Workers hide bugs. Blocking flows expose them.
+
+Once invariants are proven → async can safely exist.
+
+---
+
+### 2) Snapshot computation model
+
+Each run computes metrics from source truth instead of incremental mutation.
+
+This ensures:
+
+* reproducibility
+* debuggability
+* research traceability
+* post-mortem capability
+
+Premature incremental pipelines make debugging impossible in early research phases.
+
+---
+
+### 3) Custom session token validation
+
+We validate signed tokens server-side rather than trusting the frontend.
+
+Purpose:
+Clearly separate **platform identity** from **user identity**
+and prove the backend can operate independently.
+
+---
+
+### 4) Minimal schema
+
+Only store information needed for analysis:
+
+* order timing
+* refund behavior
+* fulfillment proof
+* geographic concentration
+
+No marketing metrics.
+No vanity analytics.
+
+Only operational stability signals.
+
+---
+
+## Current Capabilities
+
+The engine currently derives:
+
+• refund velocity
+• fulfillment tracking coverage
+• geographic concentration
+• order volume stability
+
+Then converts them into a stability interpretation snapshot.
+
+Not a prediction model.
+Not machine learning.
+
+A deterministic behavioral signal system.
+
+---
+
+## What this project is NOT
+
+* Not a finished SaaS
+* Not production hardened
+* Not claiming predictive accuracy
+* Not reverse engineering platform algorithms
+
+It is an engineering exploration into whether **detectable precursors exist**.
+
+---
+
+## Research Outcome (Important)
+
+During development we discovered a critical constraint:
+
+Platform APIs restrict access to protected customer data needed for deeper analysis.
+
+This significantly changes feasibility and turns the problem into a research question rather than an implementation problem.
+
+This repository is therefore intentionally preserved as a technical case study.
+
+---
+
+## What this demonstrates (Engineering Skills)
+
+* OAuth + embedded platform auth flows
+* Token-verified multi-tenant backend design
+* External API ingestion pipelines
+* Deterministic computation systems
+* Failure-oriented architecture thinking
+* Building to validate hypotheses, not assumptions
+
+---
+
+## How to run locally (for exploration)
+
+Backend
+
+```
 cd backend
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env
 python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver 8000
+python manage.py runserver
 ```
 
-### C) Frontend setup
-```bat
-cd ..\frontend
-copy .env.example .env.local
+Frontend
+
+```
+cd frontend
 npm install
 npm run dev
 ```
 
----
-
-## Cloudflare tunnels (free)
-
-You need TWO tunnels so Shopify can:
-- reach backend callback URL
-- open the embedded app URL
-
-### 1) Tunnel backend (port 8000)
-```bat
-cloudflared tunnel --url http://localhost:8000
-```
-Copy the `https://...trycloudflare.com` URL and set in `backend/.env`:
-- `BACKEND_PUBLIC_URL=...`
-Also add it to:
-- `DJANGO_ALLOWED_HOSTS` (comma-separated)
-
-### 2) Tunnel frontend (port 3000)
-```bat
-cloudflared tunnel --url http://localhost:3000
-```
-Copy URL and set in `backend/.env`:
-- `FRONTEND_PUBLIC_URL=...`
-
-Set in `frontend/.env.local`:
-- `NEXT_PUBLIC_API_BASE_URL=<BACKEND_PUBLIC_URL>`
-- `NEXT_PUBLIC_SHOPIFY_API_KEY=<SHOPIFY_API_KEY>`
+You will need a platform developer account to complete installation.
 
 ---
 
-## Shopify Partner dashboard settings
+## Final note
 
-Create an app in Shopify Partners.
+Most projects optimize for shipping features.
 
-Set:
-- **App URL**: `<FRONTEND_PUBLIC_URL>`
-- **Allowed redirection URL(s)**: `<BACKEND_PUBLIC_URL>/shopify/callback`
+This one optimized for answering a question:
 
-In `backend/.env` set:
-- `SHOPIFY_API_KEY=...`
-- `SHOPIFY_API_SECRET=...`
+ “Can operational instability be measured before platforms act?”
 
----
-
-## Install on a dev store
-
-Open:
-`<BACKEND_PUBLIC_URL>/shopify/install?shop=yourstore.myshopify.com`
-
-After install, it redirects to:
-`<FRONTEND_PUBLIC_URL>/embedded?shop=...`
-
-Open it from inside Shopify Admin so it includes `host` in the URL.
+Sometimes engineering success is not launching a product —
+it’s proving whether a product should exist. 
+TO BE CONTINUED...💪
 
 ---
-
-## Using the MVP
-Inside the embedded app:
-1) Click **Sync last 60 days**
-2) Dashboard updates with metrics + risk score
-
----
-
-## If you hit an error
-Paste the full error + the URL you’re on, and I’ll tell you exactly what to change.
